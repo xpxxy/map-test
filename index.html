@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>坐标系地图对比工具</title>
+    <!-- TailwindCSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Leaflet CSS -->
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+      crossorigin=""
+    />
+    <style>
+      #map-wgs84,
+      #map-gcj02,
+      #map-bd09 {
+        min-height: 260px;
+        height: 360px;
+      }
+
+      @media (min-width: 1024px) {
+        #map-wgs84,
+        #map-gcj02,
+        #map-bd09 {
+          height: 420px;
+        }
+      }
+    </style>
+  </head>
+  <body class="bg-slate-950 text-slate-50">
+    <div class="min-h-screen flex flex-col">
+      <header class="border-b border-slate-800 bg-slate-900/70 backdrop-blur">
+        <div class="max-w-6xl mx-auto px-4 py-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 class="text-lg sm:text-xl font-semibold tracking-tight">
+              坐标系地图对比工具
+            </h1>
+            <p class="text-xs sm:text-sm text-slate-400 mt-1">
+              将同一组坐标同时展示在 WGS84、GCJ02（高德地图）、BD09（百度地图）三种地图上，不对坐标进行任何转换。
+            </p>
+          </div>
+          <a
+            href="https://github.com/xpxxy/map-test"
+            target="_blank"
+            rel="noreferrer"
+            class="inline-flex items-center gap-1.5 self-start sm:self-auto text-[11px] sm:text-xs px-3 py-1.5 rounded-full border border-slate-700 bg-slate-900/80 text-slate-200 hover:border-emerald-500/70 hover:text-emerald-300 hover:bg-emerald-500/5 transition"
+          >
+            <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+            <span>GitHub：xpxxy / map-test</span>
+          </a>
+        </div>
+      </header>
+
+      <main class="flex-1">
+        <div class="max-w-6xl mx-auto px-4 py-4 sm:py-6 space-y-6 sm:space-y-8">
+          <!-- Key 配置 -->
+          <section class="bg-slate-900/70 border border-slate-800 rounded-xl p-4 sm:p-5 shadow-lg shadow-slate-950/40">
+            <h2 class="text-sm sm:text-base font-medium mb-3 flex items-center justify-between">
+              地图 Key / AK 配置
+              <span class="text-[11px] sm:text-xs text-slate-400 font-normal">
+                若留空，则对应高德 / 百度地图不会初始化
+              </span>
+            </h2>
+            <div class="grid gap-3 sm:gap-4 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1.4fr)_auto] items-end">
+              <div>
+                <label class="block text-xs text-slate-300 mb-1.5" for="amap-key">
+                  高德地图 Web JS API Key
+                </label>
+                <input
+                  id="amap-key"
+                  type="text"
+                  placeholder="在此输入高德 Key（可选）"
+                  class="w-full rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs sm:text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/70 focus:border-emerald-500/70"
+                />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-300 mb-1.5" for="baidu-ak">
+                  百度地图 JavaScript API AK
+                </label>
+                <input
+                  id="baidu-ak"
+                  type="text"
+                  placeholder="在此输入百度 AK（可选）"
+                  class="w-full rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs sm:text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/70 focus:border-emerald-500/70"
+                />
+              </div>
+              <button
+                id="init-maps-btn"
+                class="mt-3 sm:mt-0 inline-flex items-center justify-center rounded-lg bg-emerald-500 px-4 py-2 text-xs sm:text-sm font-medium text-emerald-950 hover:bg-emerald-400 transition focus:outline-none focus:ring-2 focus:ring-emerald-500/60 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                初始化 / 更新地图
+              </button>
+            </div>
+            <p class="mt-2 text-[11px] sm:text-xs text-slate-400 leading-relaxed">
+              高德 / 百度若未提供有效的 Key / AK，将显示占位提示，不会加载对应地图 SDK。
+            </p>
+          </section>
+
+          <!-- 输入区域 -->
+          <section class="bg-slate-900/70 border border-slate-800 rounded-xl p-4 sm:p-5 shadow-lg shadow-slate-950/40">
+            <h2 class="text-sm sm:text-base font-medium mb-3">
+              坐标 / GeoJSON 输入
+            </h2>
+
+            <div class="flex flex-col lg:flex-row gap-4 lg:gap-6">
+              <!-- 左侧：单点输入 -->
+              <div class="flex-1 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <p class="text-xs sm:text-sm text-slate-300">
+                    单点坐标
+                  </p>
+                  <p class="text-[11px] text-slate-400">
+                    支持拆分输入或使用 “经度,纬度” 一行输入
+                  </p>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs text-slate-400 mb-1.5" for="lon-input">
+                      经度（longitude）
+                    </label>
+                    <input
+                      id="lon-input"
+                      type="text"
+                      placeholder="例如：116.397"
+                      class="w-full rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs sm:text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/70 focus:border-emerald-500/70"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-xs text-slate-400 mb-1.5" for="lat-input">
+                      纬度（latitude）
+                    </label>
+                    <input
+                      id="lat-input"
+                      type="text"
+                      placeholder="例如：39.908"
+                      class="w-full rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs sm:text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/70 focus:border-emerald-500/70"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-xs text-slate-400 mb-1.5" for="lonlat-combined">
+                    或者：一行输入 “经度,纬度”
+                  </label>
+                  <input
+                    id="lonlat-combined"
+                    type="text"
+                    placeholder="例如：116.397,39.908"
+                    class="w-full rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs sm:text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/70 focus:border-emerald-500/70"
+                  />
+                </div>
+                <button
+                  id="plot-point-btn"
+                  class="inline-flex items-center justify-center rounded-lg bg-emerald-500 px-4 py-2 text-xs sm:text-sm font-medium text-emerald-950 hover:bg-emerald-400 transition focus:outline-none focus:ring-2 focus:ring-emerald-500/60"
+                >
+                  在三张地图上标点
+                </button>
+              </div>
+
+              <!-- 右侧：GeoJSON 输入 -->
+              <div class="flex-1 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <p class="text-xs sm:text-sm text-slate-300">
+                    GeoJSON 输入
+                  </p>
+                  <p class="text-[11px] text-slate-400">
+                    支持 Point / LineString / Polygon / FeatureCollection 等基础类型
+                  </p>
+                </div>
+                <textarea
+                  id="geojson-input"
+                  rows="7"
+                  placeholder='例如：{"type":"Point","coordinates":[116.397,39.908]} 或 FeatureCollection'
+                  class="w-full rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs sm:text-sm font-mono placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/70 focus:border-emerald-500/70 resize-y min-h-[150px]"
+                ></textarea>
+                <button
+                  id="plot-geojson-btn"
+                  class="inline-flex items-center justify-center rounded-lg bg-emerald-500 px-4 py-2 text-xs sm:text-sm font-medium text-emerald-950 hover:bg-emerald-400 transition focus:outline-none focus:ring-2 focus:ring-emerald-500/60"
+                >
+                  在三张地图上展示 GeoJSON
+                </button>
+              </div>
+            </div>
+
+            <p id="message" class="mt-3 text-xs sm:text-sm text-amber-300 min-h-[1.5em]"></p>
+          </section>
+
+          <!-- 地图区域 -->
+          <section>
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-sm sm:text-base font-medium">
+                三种坐标系地图对比
+              </h2>
+              <p class="text-[11px] sm:text-xs text-slate-400">
+                所有地图均直接使用输入的坐标，不进行任何坐标系转换。
+              </p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <!-- WGS84 -->
+              <div class="bg-slate-900/70 border border-slate-800 rounded-xl overflow-hidden shadow-lg shadow-slate-950/40 flex flex-col">
+                <div class="px-3 py-2 border-b border-slate-800 flex items-center justify-between gap-2">
+                  <div>
+                    <p class="text-xs font-medium text-slate-100">
+                      WGS84
+                    </p>
+                    <p class="text-[11px] text-slate-400">
+                      示例：Leaflet + 卫星 / OSM
+                    </p>
+                  </div>
+                  <div class="flex items-center gap-1.5 text-[11px]">
+                    <span class="text-slate-400">底图：</span>
+                    <button
+                      data-map="wgs84"
+                      data-layer="satellite"
+                      class="map-layer-btn-wgs84 rounded-full px-2 py-0.5 border border-emerald-500/60 text-emerald-300 bg-emerald-500/10 text-[11px]"
+                    >
+                      卫星
+                    </button>
+                    <button
+                      data-map="wgs84"
+                      data-layer="normal"
+                      class="map-layer-btn-wgs84 rounded-full px-2 py-0.5 border border-slate-600 text-slate-300 bg-slate-800 text-[11px]"
+                    >
+                      普通
+                    </button>
+                  </div>
+                </div>
+                <div id="map-wgs84" class="w-full"></div>
+              </div>
+
+              <!-- GCJ02 / AMap -->
+              <div class="bg-slate-900/70 border border-slate-800 rounded-xl overflow-hidden shadow-lg shadow-slate-950/40 flex flex-col">
+                <div class="px-3 py-2 border-b border-slate-800 flex items-center justify-between gap-2">
+                  <div>
+                    <p class="text-xs font-medium text-slate-100">
+                      GCJ02
+                    </p>
+                    <p class="text-[11px] text-slate-400">
+                      示例：高德地图
+                    </p>
+                  </div>
+                  <div class="flex items-center gap-1.5 text-[11px]">
+                    <span class="text-slate-400">底图：</span>
+                    <button
+                      data-map="gcj02"
+                      data-layer="satellite"
+                      class="map-layer-btn-gcj02 rounded-full px-2 py-0.5 border border-emerald-500/60 text-emerald-300 bg-emerald-500/10 text-[11px]"
+                    >
+                      卫星
+                    </button>
+                    <button
+                      data-map="gcj02"
+                      data-layer="normal"
+                      class="map-layer-btn-gcj02 rounded-full px-2 py-0.5 border border-slate-600 text-slate-300 bg-slate-800 text-[11px]"
+                    >
+                      普通
+                    </button>
+                  </div>
+                </div>
+                <div class="relative w-full">
+                  <div
+                    id="map-gcj02"
+                    class="w-full"
+                  ></div>
+                  <div
+                    id="map-gcj02-overlay"
+                    class="absolute inset-0 flex items-center justify-center bg-slate-900/90 text-center px-4 text-xs text-slate-300"
+                  >
+                    未检测到高德 Key，请在上方输入有效 Key 并点击“初始化 / 更新地图”以启用。
+                  </div>
+                </div>
+              </div>
+
+              <!-- BD09 / Baidu -->
+              <div class="bg-slate-900/70 border border-slate-800 rounded-xl overflow-hidden shadow-lg shadow-slate-950/40 flex flex-col">
+                <div class="px-3 py-2 border-b border-slate-800 flex items-center justify-between gap-2">
+                  <div>
+                    <p class="text-xs font-medium text-slate-100">
+                      BD09
+                    </p>
+                    <p class="text-[11px] text-slate-400">
+                      示例：百度地图
+                    </p>
+                  </div>
+                  <div class="flex items-center gap-1.5 text-[11px]">
+                    <span class="text-slate-400">底图：</span>
+                    <button
+                      data-map="bd09"
+                      data-layer="satellite"
+                      class="map-layer-btn-bd09 rounded-full px-2 py-0.5 border border-emerald-500/60 text-emerald-300 bg-emerald-500/10 text-[11px]"
+                    >
+                      卫星
+                    </button>
+                    <button
+                      data-map="bd09"
+                      data-layer="normal"
+                      class="map-layer-btn-bd09 rounded-full px-2 py-0.5 border border-slate-600 text-slate-300 bg-slate-800 text-[11px]"
+                    >
+                      普通
+                    </button>
+                  </div>
+                </div>
+                <div class="relative w-full">
+                  <div
+                    id="map-bd09"
+                    class="w-full"
+                  ></div>
+                  <div
+                    id="map-bd09-overlay"
+                    class="absolute inset-0 flex items-center justify-center bg-slate-900/90 text-center px-4 text-xs text-slate-300"
+                  >
+                    未检测到百度 AK，请在上方输入有效 AK 并点击“初始化 / 更新地图”以启用。
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <footer class="border-t border-slate-800 bg-slate-950/95">
+        <div class="max-w-6xl mx-auto px-4 py-3 text-[11px] sm:text-xs text-slate-500 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
+          <p>
+            免责声明：本工具仅用于测试，不存储任何内容，无任何除地图接口外的请求，KEY与AK不会进行存储和传输，请放心使用。
+          </p>
+          <p>
+            鼠标滚轮默认启用缩放；移动端可双指缩放、拖拽浏览。
+          </p>
+        </div>
+      </footer>
+    </div>
+
+    <!-- Leaflet JS -->
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+      crossorigin=""
+    ></script>
+
+    <script>
+      // ========== 全局状态 ==========
+      let wgsMap = null;
+      let wgsLayers = { satellite: null, normal: null };
+      let wgsPointLayer = null;
+      let wgsGeoJsonLayer = null;
+
+      let gcjMap = null;
+      let gcjPointOverlays = [];
+      let gcjGeoJsonOverlays = [];
+      let gcjCurrentBase = 'satellite';
+      let amapScriptLoaded = false;
+
+      let bdMap = null;
+      let bdPointOverlays = [];
+      let bdGeoJsonOverlays = [];
+      let bdCurrentBase = 'satellite';
+      let bmapScriptLoaded = false;
+
+      // ========== 工具函数 ==========
+      function showMessage(msg, type = 'info') {
+        const el = document.getElementById('message');
+        el.textContent = msg || '';
+        if (!msg) return;
+        el.classList.remove('text-amber-300', 'text-red-300', 'text-emerald-300');
+        if (type === 'error') {
+          el.classList.add('text-red-300');
+        } else if (type === 'success') {
+          el.classList.add('text-emerald-300');
+        } else {
+          el.classList.add('text-amber-300');
+        }
+      }
+
+      function parseCoordinateInputs() {
+        const lonEl = document.getElementById('lon-input');
+        const latEl = document.getElementById('lat-input');
+        const combinedEl = document.getElementById('lonlat-combined');
+
+        let lonStr = lonEl.value.trim();
+        let latStr = latEl.value.trim();
+        const combined = combinedEl.value.trim();
+
+        if (!lonStr && !latStr && combined) {
+          const parts = combined.split(/[,，]/).map((p) => p.trim());
+          if (parts.length !== 2) {
+            throw new Error('“经度,纬度” 格式不正确，请确认输入为 “116.397,39.908” 形式。');
+          }
+          lonStr = parts[0];
+          latStr = parts[1];
+        }
+
+        if (!lonStr || !latStr) {
+          throw new Error('请完整输入经度和纬度，或在下方一行中以 “经度,纬度” 形式输入。');
+        }
+
+        const lon = Number(lonStr);
+        const lat = Number(latStr);
+
+        if (!Number.isFinite(lon) || !Number.isFinite(lat)) {
+          throw new Error('经纬度必须是合法数字。');
+        }
+        if (lon < -180 || lon > 180 || lat < -90 || lat > 90) {
+          throw new Error('经度范围应在 [-180,180]，纬度范围应在 [-90,90]。');
+        }
+
+        return { lon, lat };
+      }
+
+      function parseGeoJSONInput() {
+        const raw = document.getElementById('geojson-input').value.trim();
+        if (!raw) {
+          throw new Error('请输入合法的 GeoJSON 字符串。');
+        }
+        let obj;
+        try {
+          obj = JSON.parse(raw);
+        } catch (e) {
+          throw new Error('GeoJSON 解析失败，请确认是有效的 JSON。');
+        }
+        if (!obj.type) {
+          throw new Error('GeoJSON 缺少必需的 "type" 字段。');
+        }
+        return obj;
+      }
+
+      // ========== 初始化 WGS84（Leaflet） ==========
+      function initWgsMap() {
+        if (wgsMap) {
+          wgsMap.invalidateSize();
+          return;
+        }
+        const initialCenter = [39.908, 116.397]; // 北京天安门附近
+
+        wgsMap = L.map('map-wgs84', {
+          center: initialCenter,
+          zoom: 12,
+          scrollWheelZoom: true,
+        });
+
+        // 卫星底图（Esri World Imagery）
+        wgsLayers.satellite = L.tileLayer(
+          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+          {
+            maxZoom: 19,
+            attribution:
+              '&copy; <a href="https://www.esri.com/" target="_blank" rel="noreferrer">Esri</a>',
+          }
+        );
+
+        // 普通 OSM 底图
+        wgsLayers.normal = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution:
+            '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>',
+        });
+
+        // 默认卫星
+        wgsLayers.satellite.addTo(wgsMap);
+
+        // 默认层按钮状态已经在 HTML 中设置为卫星激活
+      }
+
+      function switchWgsBase(layer) {
+        if (!wgsMap) return;
+        if (!wgsLayers[layer]) return;
+
+        Object.values(wgsLayers).forEach((l) => {
+          if (l && wgsMap.hasLayer(l)) {
+            wgsMap.removeLayer(l);
+          }
+        });
+        wgsLayers[layer].addTo(wgsMap);
+
+        // 按钮状态
+        document.querySelectorAll('.map-layer-btn-wgs84').forEach((btn) => {
+          if (btn.dataset.layer === layer) {
+            btn.classList.remove('border-slate-600', 'text-slate-300', 'bg-slate-800');
+            btn.classList.add('border-emerald-500/60', 'text-emerald-300', 'bg-emerald-500/10');
+          } else {
+            btn.classList.remove('border-emerald-500/60', 'text-emerald-300', 'bg-emerald-500/10');
+            btn.classList.add('border-slate-600', 'text-slate-300', 'bg-slate-800');
+          }
+        });
+      }
+
+      // ========== 动态加载第三方 SDK ==========
+      function loadScriptOnce(id, src) {
+        return new Promise((resolve, reject) => {
+          if (document.getElementById(id)) {
+            resolve();
+            return;
+          }
+          const script = document.createElement('script');
+          script.id = id;
+          script.src = src;
+          script.async = true;
+          script.onload = () => resolve();
+          script.onerror = () => reject(new Error('脚本加载失败：' + src));
+          document.body.appendChild(script);
+        });
+      }
+
+      async function initGcjMap(amapKey) {
+        if (!amapKey) return;
+        try {
+          const overlay = document.getElementById('map-gcj02-overlay');
+          overlay.classList.add('hidden');
+
+          if (!amapScriptLoaded) {
+            await loadScriptOnce(
+              'amap-js',
+              'https://webapi.amap.com/maps?v=2.0&key=' + encodeURIComponent(amapKey)
+            );
+            amapScriptLoaded = true;
+          }
+
+          if (!window.AMap) {
+            throw new Error('高德地图 JS SDK 未正确加载。');
+          }
+
+          if (!gcjMap) {
+            gcjMap = new AMap.Map('map-gcj02', {
+              zoom: 12,
+              center: [116.397, 39.908],
+              viewMode: '3D',
+              scrollWheel: true,
+            });
+          }
+
+          // 默认卫星图层
+          const satelliteLayer = new AMap.TileLayer.Satellite();
+          const roadLayer = new AMap.TileLayer.RoadNet();
+          gcjMap.setLayers([satelliteLayer, roadLayer]);
+          gcjCurrentBase = 'satellite';
+
+          gcjMap.__satelliteLayer = satelliteLayer;
+          gcjMap.__roadLayer = roadLayer;
+
+          // 刷新按钮状态
+          switchGcjBase('satellite');
+        } catch (e) {
+          console.error(e);
+          showMessage('高德地图初始化失败：' + e.message, 'error');
+          const overlay = document.getElementById('map-gcj02-overlay');
+          overlay.classList.remove('hidden');
+        }
+      }
+
+      async function initBdMap(baiduAk) {
+        if (!baiduAk) return;
+        try {
+          const overlay = document.getElementById('map-bd09-overlay');
+          overlay.classList.add('hidden');
+
+          if (!bmapScriptLoaded) {
+            const callbackName = 'initBaiduMapGlobalCallback_' + Date.now();
+            await new Promise((resolve, reject) => {
+              window[callbackName] = function () {
+                resolve();
+              };
+              const src =
+                'https://api.map.baidu.com/api?v=3.0&ak=' +
+                encodeURIComponent(baiduAk) +
+                '&callback=' +
+                callbackName;
+              loadScriptOnce('baidu-js', src).catch(reject);
+            });
+            bmapScriptLoaded = true;
+          }
+
+          if (!window.BMap && !window.BMapGL) {
+            throw new Error('百度地图 JS SDK 未正确加载。');
+          }
+
+          // 兼容 BMap 或 BMapGL，优先使用 BMap
+          const BMapNamespace = window.BMap || window.BMapGL;
+
+          if (!bdMap) {
+            bdMap = new BMapNamespace.Map('map-bd09', { enableMapClick: false });
+            const centerPoint = new BMapNamespace.Point(116.397, 39.908);
+            bdMap.centerAndZoom(centerPoint, 12);
+            bdMap.enableScrollWheelZoom(true);
+          }
+
+          // 默认卫星底图
+          if (typeof BMAP_SATELLITE_MAP !== 'undefined') {
+            bdMap.setMapType(BMAP_SATELLITE_MAP);
+            bdCurrentBase = 'satellite';
+          } else if (typeof BMAP_NORMAL_MAP !== 'undefined') {
+            // 旧版或某些环境若常量不可用时退回普通图
+            bdMap.setMapType(BMAP_NORMAL_MAP);
+            bdCurrentBase = 'normal';
+          }
+
+          switchBdBase(bdCurrentBase);
+        } catch (e) {
+          console.error(e);
+          showMessage('百度地图初始化失败：' + e.message, 'error');
+          const overlay = document.getElementById('map-bd09-overlay');
+          overlay.classList.remove('hidden');
+        }
+      }
+
+      function switchGcjBase(layer) {
+        if (!gcjMap || !gcjMap.__satelliteLayer || !gcjMap.__roadLayer) return;
+        gcjCurrentBase = layer;
+
+        if (layer === 'satellite') {
+          gcjMap.__satelliteLayer.show();
+          gcjMap.__roadLayer.show();
+        } else {
+          gcjMap.__satelliteLayer.hide();
+          gcjMap.__roadLayer.show();
+        }
+
+        document.querySelectorAll('.map-layer-btn-gcj02').forEach((btn) => {
+          if (btn.dataset.layer === layer) {
+            btn.classList.remove('border-slate-600', 'text-slate-300', 'bg-slate-800');
+            btn.classList.add('border-emerald-500/60', 'text-emerald-300', 'bg-emerald-500/10');
+          } else {
+            btn.classList.remove('border-emerald-500/60', 'text-emerald-300', 'bg-emerald-500/10');
+            btn.classList.add('border-slate-600', 'text-slate-300', 'bg-slate-800');
+          }
+        });
+      }
+
+      function switchBdBase(layer) {
+        if (!bdMap) return;
+        if (typeof BMAP_NORMAL_MAP === 'undefined' || typeof BMAP_SATELLITE_MAP === 'undefined') {
+          return;
+        }
+        bdCurrentBase = layer;
+
+        if (layer === 'satellite') {
+          bdMap.setMapType(BMAP_SATELLITE_MAP);
+        } else {
+          bdMap.setMapType(BMAP_NORMAL_MAP);
+        }
+
+        document.querySelectorAll('.map-layer-btn-bd09').forEach((btn) => {
+          if (btn.dataset.layer === layer) {
+            btn.classList.remove('border-slate-600', 'text-slate-300', 'bg-slate-800');
+            btn.classList.add('border-emerald-500/60', 'text-emerald-300', 'bg-emerald-500/10');
+          } else {
+            btn.classList.remove('border-emerald-500/60', 'text-emerald-300', 'bg-emerald-500/10');
+            btn.classList.add('border-slate-600', 'text-slate-300', 'bg-slate-800');
+          }
+        });
+      }
+
+      // ========== 绘制单点 ==========
+      function plotPointOnWgs(lon, lat) {
+        if (!wgsMap) return;
+        const latlng = [lat, lon];
+
+        if (wgsPointLayer) {
+          wgsMap.removeLayer(wgsPointLayer);
+        }
+
+        wgsPointLayer = L.marker(latlng);
+        wgsPointLayer.addTo(wgsMap);
+        wgsMap.setView(latlng, 14);
+      }
+
+      function plotPointOnGcj(lon, lat) {
+        if (!gcjMap || !window.AMap) return;
+
+        // 清理旧标记
+        gcjPointOverlays.forEach((m) => gcjMap.remove(m));
+        gcjPointOverlays = [];
+
+        const marker = new AMap.Marker({
+          position: [lon, lat],
+        });
+        gcjMap.add(marker);
+        gcjPointOverlays.push(marker);
+        gcjMap.setZoomAndCenter(14, [lon, lat]);
+      }
+
+      function plotPointOnBd(lon, lat) {
+        const BMapNamespace = window.BMap || window.BMapGL;
+        if (!bdMap || !BMapNamespace) return;
+
+        bdPointOverlays.forEach((m) => bdMap.removeOverlay(m));
+        bdPointOverlays = [];
+
+        const point = new BMapNamespace.Point(lon, lat);
+        const bigIcon = new BMapNamespace.Icon(
+          'https://api.map.baidu.com/images/marker_red.png',
+          new BMapNamespace.Size(25, 35),
+          {
+            anchor: new BMapNamespace.Size(12, 35),
+          }
+        );
+        const marker = new BMapNamespace.Marker(point, { icon: bigIcon });
+        bdMap.addOverlay(marker);
+        bdPointOverlays.push(marker);
+        bdMap.centerAndZoom(point, 14);
+      }
+
+      // ========== 简单 GeoJSON 绘制 ==========
+      function clearGeoJsonOverlays() {
+        if (wgsGeoJsonLayer && wgsMap) {
+          wgsMap.removeLayer(wgsGeoJsonLayer);
+          wgsGeoJsonLayer = null;
+        }
+
+        if (gcjMap && gcjGeoJsonOverlays.length) {
+          gcjGeoJsonOverlays.forEach((o) => gcjMap.remove(o));
+          gcjGeoJsonOverlays = [];
+        }
+
+        if (bdMap && bdGeoJsonOverlays.length) {
+          bdGeoJsonOverlays.forEach((o) => bdMap.removeOverlay(o));
+          bdGeoJsonOverlays = [];
+        }
+      }
+
+      function drawGeoJSON(geojson) {
+        const type = geojson.type;
+
+        if (type === 'FeatureCollection') {
+          geojson.features.forEach((f) => drawGeoJSON(f));
+          return;
+        }
+
+        if (type === 'Feature') {
+          drawGeoJSON(geojson.geometry);
+          return;
+        }
+
+        if (!geojson.coordinates) {
+          throw new Error('暂不支持该 GeoJSON 结构或缺少 coordinates。');
+        }
+
+        const coords = geojson.coordinates;
+
+        // WGS84 使用 Leaflet 的内置 GeoJSON 支持，方便缩放到合适范围
+        if (wgsMap) {
+          if (wgsGeoJsonLayer) {
+            wgsMap.removeLayer(wgsGeoJsonLayer);
+          }
+          // 每次重建图层，以便和其它地图保持一致
+          wgsGeoJsonLayer = L.geoJSON(geojson);
+          wgsGeoJsonLayer.addTo(wgsMap);
+          try {
+            wgsMap.fitBounds(wgsGeoJsonLayer.getBounds(), { maxZoom: 16 });
+          } catch (_) {
+            // 对于单点等 getBounds 可能异常时忽略
+          }
+        }
+
+        // 高德 / 百度：手动处理常见几何类型
+        if (type === 'Point') {
+          const [lon, lat] = coords;
+          if (gcjMap && window.AMap) {
+            const m = new AMap.Marker({ position: [lon, lat] });
+            gcjMap.add(m);
+            gcjGeoJsonOverlays.push(m);
+            gcjMap.setZoomAndCenter(14, [lon, lat]);
+          }
+          const BMapNamespace = window.BMap || window.BMapGL;
+          if (bdMap && BMapNamespace) {
+            const p = new BMapNamespace.Point(lon, lat);
+            const bigIcon = new BMapNamespace.Icon(
+              'https://api.map.baidu.com/images/marker_red.png',
+              new BMapNamespace.Size(25, 35),
+              {
+                anchor: new BMapNamespace.Size(12, 35),
+              }
+            );
+            const m = new BMapNamespace.Marker(p, { icon: bigIcon });
+            bdMap.addOverlay(m);
+            bdGeoJsonOverlays.push(m);
+            bdMap.centerAndZoom(p, 14);
+          }
+        } else if (type === 'LineString') {
+          const path = coords.map(([lon, lat]) => ({ lon, lat }));
+          if (gcjMap && window.AMap) {
+            const polyline = new AMap.Polyline({
+              path: path.map((p) => [p.lon, p.lat]),
+              strokeColor: '#22c55e',
+              strokeWeight: 3,
+            });
+            gcjMap.add(polyline);
+            gcjGeoJsonOverlays.push(polyline);
+            gcjMap.setFitView([polyline]);
+          }
+          const BMapNamespace = window.BMap || window.BMapGL;
+          if (bdMap && BMapNamespace) {
+            const pts = path.map((p) => new BMapNamespace.Point(p.lon, p.lat));
+            const polyline = new BMapNamespace.Polyline(pts, {
+              strokeColor: '#22c55e',
+              strokeWeight: 3,
+            });
+            bdMap.addOverlay(polyline);
+            bdGeoJsonOverlays.push(polyline);
+            bdMap.setViewport(pts);
+          }
+        } else if (type === 'Polygon') {
+          // coords: [ [ [lon, lat], ... ] , [hole...], ... ]
+          const rings = coords[0].map(([lon, lat]) => ({ lon, lat }));
+          if (gcjMap && window.AMap) {
+            const polygon = new AMap.Polygon({
+              path: rings.map((p) => [p.lon, p.lat]),
+              strokeColor: '#22c55e',
+              strokeWeight: 2,
+              fillColor: '#22c55e',
+              fillOpacity: 0.2,
+            });
+            gcjMap.add(polygon);
+            gcjGeoJsonOverlays.push(polygon);
+            gcjMap.setFitView([polygon]);
+          }
+          const BMapNamespace = window.BMap || window.BMapGL;
+          if (bdMap && BMapNamespace) {
+            const pts = rings.map((p) => new BMapNamespace.Point(p.lon, p.lat));
+            const polygon = new BMapNamespace.Polygon(pts, {
+              strokeColor: '#22c55e',
+              strokeWeight: 2,
+              fillColor: '#22c55e',
+              fillOpacity: 0.2,
+            });
+            bdMap.addOverlay(polygon);
+            bdGeoJsonOverlays.push(polygon);
+            bdMap.setViewport(pts);
+          }
+        } else if (type === 'MultiPoint') {
+          coords.forEach((c) => drawGeoJSON({ type: 'Point', coordinates: c }));
+        } else if (type === 'MultiLineString') {
+          coords.forEach((c) => drawGeoJSON({ type: 'LineString', coordinates: c }));
+        } else if (type === 'MultiPolygon') {
+          coords.forEach((c) => drawGeoJSON({ type: 'Polygon', coordinates: c }));
+        } else {
+          throw new Error('当前仅支持 Point / LineString / Polygon / Multi* / FeatureCollection 等基础类型。');
+        }
+      }
+
+      // ========== 事件绑定 ==========
+      function bindEvents() {
+        document.getElementById('plot-point-btn').addEventListener('click', () => {
+          try {
+            const { lon, lat } = parseCoordinateInputs();
+            showMessage(`坐标已解析：经度 ${lon}，纬度 ${lat}。`, 'success');
+
+            // 清理 GeoJSON 展示
+            clearGeoJsonOverlays();
+
+            // 三张地图均直接使用该坐标，不做任何转换
+            plotPointOnWgs(lon, lat);
+            plotPointOnGcj(lon, lat);
+            plotPointOnBd(lon, lat);
+          } catch (e) {
+            showMessage(e.message, 'error');
+          }
+        });
+
+        document.getElementById('plot-geojson-btn').addEventListener('click', () => {
+          try {
+            const geo = parseGeoJSONInput();
+            showMessage('GeoJSON 解析成功，正在绘制到各地图。', 'success');
+
+            // 清理单点标记
+            if (wgsPointLayer && wgsMap) {
+              wgsMap.removeLayer(wgsPointLayer);
+              wgsPointLayer = null;
+            }
+            if (gcjMap && gcjPointOverlays.length) {
+              gcjPointOverlays.forEach((m) => gcjMap.remove(m));
+              gcjPointOverlays = [];
+            }
+            if (bdMap && bdPointOverlays.length) {
+              bdPointOverlays.forEach((m) => bdMap.removeOverlay(m));
+              bdPointOverlays = [];
+            }
+
+            clearGeoJsonOverlays();
+            drawGeoJSON(geo);
+          } catch (e) {
+            showMessage(e.message, 'error');
+          }
+        });
+
+        document.getElementById('init-maps-btn').addEventListener('click', async () => {
+          const key = document.getElementById('amap-key').value.trim();
+          const ak = document.getElementById('baidu-ak').value.trim();
+
+          showMessage('正在初始化 / 更新地图 SDK ...');
+          await Promise.all([initGcjMap(key), initBdMap(ak)]);
+          showMessage('地图初始化流程完成。若部分地图区域仍显示占位提示，请检查 Key / AK 是否有效。', 'info');
+        });
+
+        // 底图切换按钮
+        document.querySelectorAll('.map-layer-btn-wgs84').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const layer = btn.dataset.layer;
+            switchWgsBase(layer);
+          });
+        });
+
+        document.querySelectorAll('.map-layer-btn-gcj02').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const layer = btn.dataset.layer;
+            switchGcjBase(layer);
+          });
+        });
+
+        document.querySelectorAll('.map-layer-btn-bd09').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const layer = btn.dataset.layer;
+            switchBdBase(layer);
+          });
+        });
+
+        // 输入框回车快捷触发
+        document.getElementById('lonlat-combined').addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            document.getElementById('plot-point-btn').click();
+          }
+        });
+        document.getElementById('lat-input').addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            document.getElementById('plot-point-btn').click();
+          }
+        });
+      }
+
+      // ========== 启动 ==========
+      window.addEventListener('DOMContentLoaded', () => {
+        initWgsMap();
+        bindEvents();
+      });
+    </script>
+  </body>
+</html>
+
